@@ -577,8 +577,10 @@ install_lerobot_python() {
                     die "从 GitHub 源码安装需要 git，请先安装 git（或不要设置 SKIP_DEPS=1）。"
                 fi
                 log "安装适配器：${pkg_spec}"
-                # --upgrade：重复部署时从 GitHub 拉取最新代码，而不是沿用已安装版本。
-                if ! python -m pip install "${PIP_NETWORK_OPTS[@]}" --upgrade "${pkg_spec}"; then
+                # 每次都强制更新：git 依赖在版本号不变时会被 pip 判定为“已满足”而跳过，
+                # 先卸载再禁用缓存安装，确保重复执行本脚本一定拉到远端最新代码。
+                python -m pip uninstall -y lerobot_robot_onero_h1 >/dev/null 2>&1 || true
+                if ! python -m pip install "${PIP_NETWORK_OPTS[@]}" --no-cache-dir --upgrade "${pkg_spec}"; then
                     die "适配器安装失败：检查网络能否访问 GitHub，或用 LEROBOT_PKG_SPEC / LEROBOT_SRC_DIR 指定其他来源。"
                 fi
             fi
