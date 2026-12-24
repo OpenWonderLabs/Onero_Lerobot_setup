@@ -885,11 +885,24 @@ if [ -f /etc/zenoh/ros.env ]; then
     set +a
 fi
 source "$HOME/robot-h1/install/setup.bash"
+PARAMS_FILE="$HOME/robot-h1/install/armcontrol/share/armcontrol/config/master_teleop.yaml"
+if [ -f "$PARAMS_FILE" ]; then
+    exec "$HOME/robot-h1/install/armcontrol/lib/armcontrol/arm_record_node" \
+        --ros-args --params-file "$PARAMS_FILE" "$@"
+fi
 exec "$HOME/robot-h1/install/armcontrol/lib/armcontrol/arm_record_node" "$@"
 WRAPPER
     install -d -m 0755 "${HOME}/.local/bin"
     install -m 0755 "${wrapper}" "${HOME}/.local/bin/arm_record_node"
     rm -f "${wrapper}"
+
+    # 新版 arm_record_node 启动时要求成功设置 SCHED_RR/75，否则直接退出。
+    # 通过 PAM limits 授予实时调度优先级；重新登录后生效。
+    local rt_user="${TARGET_USER:-$(id -un)}"
+    printf '%s soft rtprio 95\n%s hard rtprio 95\n' "${rt_user}" "${rt_user}" \
+        | sudo tee /etc/security/limits.d/99-onero-h1-rtprio.conf >/dev/null \
+        || die "配置实时调度权限失败。"
+    log "已配置实时调度权限（${rt_user}: rtprio 95），重新登录后生效。"
 
     # 让新终端能找到 ~/.local/bin 下的入口（重复执行不会重复追加）
     if ! grep -q '\.local/bin' "${HOME}/.bashrc" 2>/dev/null; then
