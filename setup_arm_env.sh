@@ -897,12 +897,31 @@ WRAPPER
     rm -f "${wrapper}"
 
     # 新版 arm_record_node 启动时要求成功设置 SCHED_RR/75，否则直接退出。
-    # 通过 PAM limits 授予实时调度优先级；重新登录后生效。
+    # 通过 PAM limits 授予实时调度优先级；同时尝试立即提升当前会话的父 shell，
+    # 让本次部署完成后无需重新登录即可直接运行（新开的其他旧会话仍需重新登录）。
     local rt_user="${TARGET_USER:-$(id -un)}"
     printf '%s soft rtprio 95\n%s hard rtprio 95\n' "${rt_user}" "${rt_user}" \
         | sudo tee /etc/security/limits.d/99-onero-h1-rtprio.conf >/dev/null \
         || die "配置实时调度权限失败。"
-    log "已配置实时调度权限（${rt_user}: rtprio 95），重新登录后生效。"
+    local rt_applied=0 rt_pid="${PPID}" rt_next rt_owner
+    if command -v prlimit >/dev/null 2>&1; then
+        while [[ "${rt_pid}" =~ ^[0-9]+$ ]] && (( rt_pid > 1 )); do
+            rt_owner="$(ps -o user= -p "${rt_pid}" 2>/dev/null | tr -d '[:space:]')"
+            if [[ "${rt_owner}" == "${rt_user}" ]]; then
+                if sudo prlimit --pid "${rt_pid}" --rtprio=95:95 >/dev/null 2>&1; then
+                    rt_applied=1
+                fi
+            fi
+            rt_next="$(ps -o ppid= -p "${rt_pid}" 2>/dev/null | tr -d '[:space:]')"
+            [[ -z "${rt_next}" || "${rt_next}" == "${rt_pid}" ]] && break
+            rt_pid="${rt_next}"
+        done
+    fi
+    if (( rt_applied )); then
+        log "已配置实时调度权限（${rt_user}: rtprio 95），当前会话已立即生效。"
+    else
+        warn "已写入实时调度权限（${rt_user}: rtprio 95），但当前会话未自动生效，请重新登录后再运行。"
+    fi
 
     # 让新终端能找到 ~/.local/bin 下的入口（重复执行不会重复追加）
     if ! grep -q '\.local/bin' "${HOME}/.bashrc" 2>/dev/null; then

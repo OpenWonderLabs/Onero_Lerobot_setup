@@ -27,3 +27,10 @@ export HF_HOME="$HOME/.cache/huggingface"
 export HF_HUB_CACHE="$HOME/.cache/huggingface/hub"
 export HF_HUB_OFFLINE="${HF_HUB_OFFLINE:-1}"
 export TRANSFORMERS_OFFLINE="${TRANSFORMERS_OFFLINE:-1}"
+
+# 新版主臂程序需要 rtprio>=90（SCHED_RR/75、SCHED_FIFO/90）。
+_h1_rtprio="$(ulimit -r 2>/dev/null || echo 0)"
+if [ "${_h1_rtprio:-0}" -lt 90 ] 2>/dev/null; then
+    echo "[WARN] 当前会话实时调度优先级限制 ulimit -r=${_h1_rtprio:-0} < 90，主臂程序可能无法启动；请重新登录，或执行：sudo prlimit --pid \$\$ --rtprio=95:95" >&2
+fi
+unset _h1_rtprio
