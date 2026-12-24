@@ -19,3 +19,13 @@ fi
 source "@VENV@/bin/activate"
 
 export HF_LEROBOT_HOME="${HF_LEROBOT_HOME:-@DATASETS@}"
+
+# 离线推理：禁止 Hugging Face / Transformers 联网下载（本地缓存由部署脚本安装）。
+# 缓存路径固定为 ~/.cache/huggingface，与部署脚本解压位置保持一致。
+# 如需联网下载模型或数据集，可在激活前覆盖：HF_HUB_OFFLINE=0 source ~/h1_env.sh
+export HF_HOME="$HOME/.cache/huggingface"
+export HF_HUB_CACHE="$HOME/.cache/huggingface/hub"
+export HF_HUB_OFFLINE="${HF_HUB_OFFLINE:-1}"
+export TRANSFORMERS_OFFLINE="${TRANSFORMERS_OFFLINE:-1}"
+export OMP_NUM_THREADS="${OMP_NUM_THREADS:-4}"
+export MKL_NUM_THREADS="${MKL_NUM_THREADS:-4}"

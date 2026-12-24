@@ -51,6 +51,7 @@ H1_LEROBOT_VENV="${H1_LEROBOT_VENV:-${VIRTUAL_ENV:-$HOME/.venvs/h1-lerobot}}"
 LEROBOT_PKG_SPEC="${LEROBOT_PKG_SPEC:-lerobot_robot_onero_h1[lerobot,camera] @ git+https://github.com/OpenWonderLabs/onero_lerobot.git@master}"
 LEROBOT_SRC_DIR="${LEROBOT_SRC_DIR:-}"
 MUJOCO_VERSION="${MUJOCO_VERSION:-3.12.0}"
+PYNVVIDEOCODEC_SPEC="${PYNVVIDEOCODEC_SPEC:-pynvvideocodec>=2.2.4}"
 TORCH_VERSION="${TORCH_VERSION:-2.8.0}"
 TORCHVISION_VERSION="${TORCHVISION_VERSION:-0.23.0}"
 TORCH_INDEX_CUDA="${TORCH_INDEX_CUDA:-https://download.pytorch.org/whl/cu128}"
@@ -596,6 +597,16 @@ install_lerobot_python() {
             die "SciPy 安装失败（LeRobot policy 依赖 scipy>=1.14）。"
         fi
 
+        # 相机 H.265 GPU 解码（NVDEC + GPU YUV->RGB/resize）依赖；适配器的
+        # [gpu] extra 提供该依赖，这里显式补装，兼容未声明该 extra 的旧版本。
+        if python -c 'import importlib.metadata as m; m.version("pynvvideocodec")' >/dev/null 2>&1; then
+            log "PyNvVideoCodec 已安装：$(python -c 'import importlib.metadata as m; print(m.version("pynvvideocodec"))')，跳过。"
+        elif python -m pip install "${PIP_NETWORK_OPTS[@]}" "${PYNVVIDEOCODEC_SPEC}"; then
+            log "PyNvVideoCodec 安装完成。"
+        else
+            warn "PyNvVideoCodec 安装失败，H.265 相机将回退 PyAV/CPU 解码。"
+        fi
+
         if ! python -m pip install "${PIP_NETWORK_OPTS[@]}" "mujoco==${MUJOCO_VERSION}"; then
             die "MuJoCo ${MUJOCO_VERSION} 安装失败。"
         fi
@@ -655,6 +666,22 @@ PY
     sed -e "s|@VENV@|${venv}|g" -e "s|@DATASETS@|${HOME}/lerobot_datasets|g" \
         "${repo_dir}/h1_env.sh" > "${env_script}"
     chmod 0644 "${env_script}"
+
+    # 安装 PaliGemma tokenizer 离线缓存：pi0.5 推理会加载
+    # google/paligemma-3b-pt-224 的 tokenizer，无外网环境必须预先放入 HF Hub 缓存。
+    local tokenizer_cache="${repo_dir}/paligemma_tokenizer_cache.tar.gz"
+    local hf_hub_cache="${HOME}/.cache/huggingface/hub"
+    if [[ -f "${tokenizer_cache}" ]]; then
+        log "安装 PaliGemma tokenizer 离线缓存：${hf_hub_cache}"
+        mkdir -p "${hf_hub_cache}"
+        if tar -xzf "${tokenizer_cache}" -C "${hf_hub_cache}"; then
+            log "PaliGemma tokenizer 缓存已就绪：${hf_hub_cache}/models--google--paligemma-3b-pt-224"
+        else
+            warn "PaliGemma tokenizer 缓存解压失败：${tokenizer_cache}；离线 pi0.5 推理可能不可用。"
+        fi
+    else
+        warn "未找到 ${tokenizer_cache}，离线 pi0.5 推理可能因缺少 PaliGemma tokenizer 缓存而失败。"
+    fi
 
     log "LeRobot Python 环境安装完成。"
     printf '  虚拟环境：%s\n' "${venv}"
@@ -984,6 +1011,22 @@ verify_environment() {
                 chk_ok "transformers 已安装：${tfver}（pi0.5 可用）"
             else
                 chk_warn "未安装 transformers，pi0.5 策略不可用"
+            fi
+
+            local nvcver
+            nvcver="$("${py}" -c 'import importlib.metadata as m; print(m.version("pynvvideocodec"))' 2>/dev/null || true)"
+            if [[ -n "${nvcver}" ]]; then
+                chk_ok "PyNvVideoCodec 已安装：${nvcver}（H.265 GPU 解码）"
+            else
+                chk_warn "未安装 PyNvVideoCodec（H.265 相机回退 PyAV/CPU 解码）"
+            fi
+
+            local pg_cache
+            pg_cache="${HOME}/.cache/huggingface/hub/models--google--paligemma-3b-pt-224"
+            if [[ -d "${pg_cache}" ]]; then
+                chk_ok "PaliGemma tokenizer 离线缓存存在：${pg_cache}"
+            else
+                chk_warn "缺少 PaliGemma tokenizer 离线缓存（离线 pi0.5 推理可能失败）"
             fi
 
             local mjver
