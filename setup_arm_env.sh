@@ -322,6 +322,11 @@ install_apt_packages() {
     log "安装 libmodbus-dev..."
     apt_install_if_missing libmodbus-dev
 
+    # 新版 arm_record_node 链接 control_msgs，ros-*-ros-base 不包含该包。
+    log "安装 ros-${ROS_DISTRO}-control-msgs..."
+    apt_install_if_missing "ros-${ROS_DISTRO}-control-msgs" \
+        || die "ros-${ROS_DISTRO}-control-msgs 安装失败，arm_record_node 将无法启动。"
+
     log "安装 ${PINOCCHIO_PKG}..."
     if ! apt-cache show "${PINOCCHIO_PKG}" >/dev/null 2>&1; then
         die "${PINOCCHIO_PKG} 不在 apt 源中（arch=${DPKG_ARCH}），请先配置 ROS 2 ${ROS_DISTRO} 软件源。"
