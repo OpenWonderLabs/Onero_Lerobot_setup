@@ -11,6 +11,16 @@ elif [ -f /opt/ros/humble/setup.bash ]; then
     source /opt/ros/humble/setup.bash
 fi
 
+# 显式加载 Zenoh RMW 环境：非交互 shell 中 ~/.bashrc 会提前 return，
+# 不能只依赖其中的 Zenoh 配置，否则 LeRobot 会退回默认 RMW，和主臂节点互相发现不到。
+if [ -f /etc/zenoh/ros.env ]; then
+    set -a
+    source /etc/zenoh/ros.env
+    set +a
+    export RMW_IMPLEMENTATION ROS_DOMAIN_ID ZENOH_SESSION_CONFIG_URI
+    unset CYCLONEDDS_URI ZENOH_CONFIG_OVERRIDE
+fi
+
 # 先加载 ~/.bashrc（它会重设 PS1）；H1_ENV_LOADED 防止用户把它写进 bashrc 后递归
 if [ -z "${H1_ENV_LOADED:-}" ] && [ -f "$HOME/.bashrc" ]; then
     H1_ENV_LOADED=1 source "$HOME/.bashrc"

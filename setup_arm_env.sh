@@ -886,11 +886,24 @@ if [ -f /etc/zenoh/ros.env ]; then
 fi
 source "$HOME/robot-h1/install/setup.bash"
 PARAMS_FILE="$HOME/robot-h1/install/armcontrol/share/armcontrol/config/master_teleop.yaml"
+BIN="$HOME/robot-h1/install/armcontrol/lib/armcontrol/arm_record_node"
 if [ -f "$PARAMS_FILE" ]; then
-    exec "$HOME/robot-h1/install/armcontrol/lib/armcontrol/arm_record_node" \
-        --ros-args --params-file "$PARAMS_FILE" "$@"
+    # 如果调用方已带 --ros-args（如 LeRobot 的 topic remap），把参数文件
+    # 追加到同一个 ROS 参数段中；重复出现 --ros-args 会导致后面的 remap
+    # 被忽略，主臂仍发到 /record_data / /joystick_info。
+    has_ros_args=0
+    for arg in "$@"; do
+        if [ "$arg" = "--ros-args" ]; then
+            has_ros_args=1
+            break
+        fi
+    done
+    if [ "$has_ros_args" = "1" ]; then
+        exec "$BIN" "$@" --params-file "$PARAMS_FILE"
+    fi
+    exec "$BIN" --ros-args --params-file "$PARAMS_FILE" "$@"
 fi
-exec "$HOME/robot-h1/install/armcontrol/lib/armcontrol/arm_record_node" "$@"
+exec "$BIN" "$@"
 WRAPPER
     install -d -m 0755 "${HOME}/.local/bin"
     install -m 0755 "${wrapper}" "${HOME}/.local/bin/arm_record_node"
